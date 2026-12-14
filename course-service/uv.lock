@@ -506,7 +506,9 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "aiosqlite" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyyaml" },
@@ -516,9 +518,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "aiosqlite" },
     { name = "black" },
-    { name = "httpx2" },
     { name = "isort" },
     { name = "locust" },
     { name = "mypy" },
@@ -538,8 +538,6 @@ lint = [
     { name = "ruff" },
 ]
 test = [
-    { name = "aiosqlite" },
-    { name = "httpx2" },
     { name = "locust" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -549,7 +547,9 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = "==1.20.0" },
+    { name = "aiosqlite", specifier = "==0.22.1" },
     { name = "fastapi", specifier = "==0.141.1" },
+    { name = "httpx2", specifier = "==2.13.0" },
     { name = "pydantic", specifier = "==2.13.5" },
     { name = "pydantic-settings", specifier = "==2.15.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
@@ -559,9 +559,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aiosqlite", specifier = "==0.22.1" },
     { name = "black", specifier = "==26.5.1" },
-    { name = "httpx2", specifier = "==2.13.0" },
     { name = "isort", specifier = "==9.0.1" },
     { name = "locust", specifier = "==2.46.5" },
     { name = "mypy", specifier = "==2.3.1" },
@@ -581,8 +579,6 @@ lint = [
     { name = "ruff", specifier = "==0.16.8" },
 ]
 test = [
-    { name = "aiosqlite", specifier = "==0.22.1" },
-    { name = "httpx2", specifier = "==2.13.0" },
     { name = "locust", specifier = "==2.46.5" },
     { name = "pytest", specifier = "==9.1.1" },
     { name = "pytest-asyncio", specifier = "==1.4.0" },

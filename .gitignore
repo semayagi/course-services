@@ -1,0 +1,30 @@
+# Python bytecode and local environments
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+.venv/
+venv/
+env/
+ENV/
+
+# Local secrets and databases
+.env
+*.db
+*.sqlite
+*.sqlite3
+
+# Tool caches and generated reports
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Editor and OS noise
+.idea/
+.DS_Store
+Thumbs.db

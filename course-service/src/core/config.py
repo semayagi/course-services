@@ -1,24 +1,43 @@
-import functools
-from typing import final
+"""Application settings loaded from environment variables and ``.env``."""
 
+from functools import lru_cache
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class AppSettings(BaseSettings):
-    title: str = "Course service title"
-    description: str = "Course service description"
-    summary: str = "Course service summary"
-    ...
-    
-@final
+    title: str = "Course Service"
+    description: str = "API for courses, assignments, submissions, and reviews."
+    summary: str = "Course and submission management API"
+    version: str = "1.0.0"
+
+
 class Settings(BaseSettings):
-    app: AppSettings
-    
     model_config = SettingsConfigDict(
-        extra="allow", # Why do we allow initializing models with extra data?
         env_file=".env",
-        env_nested_delimiter="__", env_file_encoding="utf-8",
+        env_file_encoding="utf-8",
+        env_nested_delimiter="__",
+        extra="ignore",
     )
-    
-@functools.lru_cache
-def get_settings():
+
+    app: AppSettings = Field(default_factory=AppSettings)
+    database_url: str = "sqlite+aiosqlite:///./course.db"
+    jwt_secret: str = "local-development-secret-change-me"
+    jwt_issuer: str = "course-service"
+    jwt_audience: str = "course-services"
+    checker_base_url: str | None = None
+    checker_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    checker_max_attempts: int = Field(default=3, ge=1, le=8)
+    checker_failure_threshold: int = Field(default=3, ge=1, le=20)
+    checker_recovery_seconds: float = Field(default=10.0, gt=0, le=300)
+    checker_max_concurrency: int = Field(default=8, ge=1, le=100)
+    webhook_secret: str = "local-webhook-secret-change-me"
+    webhook_clock_skew_seconds: int = Field(default=300, ge=1, le=3600)
+    sql_echo: bool = False
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return process settings once; tests can clear the cache as needed."""
     return Settings()

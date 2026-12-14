@@ -1,0 +1,33 @@
+"""Request fingerprints and validation for durable Idempotency-Key replay."""
+
+import hashlib
+import json
+
+from src.domain.errors import ConflictError
+from src.infrastructure.db.models import IdempotencyRecord
+from src.web.auth import Actor
+
+
+def fingerprint(payload) -> str:
+    if hasattr(payload, "model_dump"):
+        payload = payload.model_dump(mode="json")
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def validate_replay(record: IdempotencyRecord, actor: Actor, operation: str, payload_hash: str) -> None:
+    if record.actor_id != actor.user_id or record.operation != operation:
+        raise ConflictError("Idempotency key was already used for a different operation", code="IDEMPOTENCY_KEY_REUSED")
+    if record.request_hash != payload_hash:
+        raise ConflictError("Idempotency key was reused with a different request body", code="IDEMPOTENCY_KEY_REUSED")
+
+
+def make_record(key: str, actor: Actor, operation: str, payload_hash: str, resource_type: str, resource_id: str):
+    return IdempotencyRecord(
+        key=key,
+        actor_id=actor.user_id,
+        operation=operation,
+        request_hash=payload_hash,
+        resource_type=resource_type,
+        resource_id=resource_id,
+    )
