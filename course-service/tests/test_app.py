@@ -10,6 +10,8 @@ import pytest
 from src.core.services import get_service_info
 from src.web.request_context import RequestIdFilter, request_id_var
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.asyncio
 async def test_service_health(client: httpx.AsyncClient) -> None:

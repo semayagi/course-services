@@ -10,6 +10,8 @@ import pytest
 from src.core.config import Settings
 from tests.conftest import make_auth_headers
 
+pytestmark = pytest.mark.unit
+
 COURSE_DESC = (
     "Подробный практический курс по разработке надежных backend-сервисов на Python, "
     "FastAPI, SQLAlchemy и Alembic."

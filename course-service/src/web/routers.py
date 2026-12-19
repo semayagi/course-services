@@ -17,7 +17,8 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src.application.services import CourseService, SubmissionService
+from src.application.course_service import CourseService
+from src.application.submission_service import SubmissionService
 from src.core.config import Settings
 from src.domain.errors import DomainError
 from src.infrastructure.cache import NoopCacheAdapter, RedisCacheAdapter
@@ -67,7 +68,11 @@ def get_course_service(request: Request) -> CourseService:
 
 
 def get_submission_service(request: Request) -> SubmissionService:
-    return SubmissionService(request.app.state.unit_of_work_factory, request.app.state.checker)
+    return SubmissionService(
+        request.app.state.unit_of_work_factory,
+        request.app.state.checker,
+        task_dispatcher=getattr(request.app.state, "task_dispatcher", None),
+    )
 
 
 CourseServiceDependency = Annotated[CourseService, Depends(get_course_service)]

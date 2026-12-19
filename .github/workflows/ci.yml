@@ -39,13 +39,16 @@ jobs:
       - name: Mypy strict typecheck
         run: uv run mypy ./src --config-file pyproject.toml
 
+      - name: Pylint check
+        run: uv run pylint ./src --rcfile pyproject.toml
+
       - name: Radon complexity & maintainability
         run: |
           uv run radon cc src -s
           uv run radon mi src -s
 
       - name: Run unit & API tests with >= 75% coverage gate
-        run: uv run pytest -v -m "not integration" --cov=src --cov-report=term-missing --cov-fail-under=75
+        run: uv run pytest -v -m unit --cov=src --cov-report=term-missing --cov-fail-under=75
 
   integration-tests:
     runs-on: ubuntu-latest

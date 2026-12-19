@@ -174,6 +174,17 @@ class Checker(Protocol):
     ) -> CheckResult | None: ...
 
 
+class SubmissionTaskDispatcher(Protocol):
+    def enqueue_submission_check(
+        self,
+        *,
+        submission_id: UUID,
+        source_code: str,
+        language: str,
+        idempotency_key: str,
+    ) -> None: ...
+
+
 class OutboxPublisher(Protocol):
     async def publish(self, event: OutboxEvent) -> None: ...
 

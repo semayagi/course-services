@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.core.config import Settings, get_settings
 from src.domain.errors import DomainError
-from src.domain.ports import CachePort, Checker, RateLimiterPort
+from src.domain.ports import CachePort, Checker, RateLimiterPort, SubmissionTaskDispatcher
 from src.infrastructure.cache import (
     InMemoryCacheAdapter,
     InMemoryRateLimiter,
@@ -27,6 +27,7 @@ from src.infrastructure.cache import (
 from src.infrastructure.checker import HttpPlagiarismChecker, NoopChecker
 from src.infrastructure.db.session import create_session_factory
 from src.infrastructure.db.uow import SqlAlchemyUnitOfWork
+from src.infrastructure.tasks import CelerySubmissionDispatcher
 from src.web.request_context import request_id_var
 from src.web.routers import (
     _problem,
@@ -56,6 +57,14 @@ def _build_rate_limiter(settings: Settings) -> RateLimiterPort:
     return InMemoryRateLimiter()
 
 
+def _build_task_dispatcher(settings: Settings) -> SubmissionTaskDispatcher | None:
+    if not settings.celery_task_always_eager and settings.celery_broker_url.startswith(
+        ("redis://", "rediss://", "amqp://")
+    ):
+        return CelerySubmissionDispatcher()
+    return None
+
+
 def _rate_limit_bucket(request: Request) -> str:
     auth = request.headers.get("Authorization", "")
     if auth:
@@ -73,6 +82,7 @@ def create_app(
     engine: AsyncEngine | None = None,
     cache: CachePort | None = None,
     rate_limiter: RateLimiterPort | None = None,
+    task_dispatcher: SubmissionTaskDispatcher | None = None,
 ) -> FastAPI:
     resolved_settings = settings or get_settings()
     owns_engine = engine is None and session_factory is None
@@ -90,6 +100,11 @@ def create_app(
     resolved_cache: CachePort = cache if cache is not None else _build_cache(resolved_settings)
     resolved_rate_limiter: RateLimiterPort = (
         rate_limiter if rate_limiter is not None else _build_rate_limiter(resolved_settings)
+    )
+    resolved_task_dispatcher: SubmissionTaskDispatcher | None = (
+        task_dispatcher
+        if task_dispatcher is not None
+        else _build_task_dispatcher(resolved_settings)
     )
 
     @asynccontextmanager
@@ -124,6 +139,7 @@ def create_app(
     app.state.checker = resolved_checker
     app.state.cache = resolved_cache
     app.state.rate_limiter = resolved_rate_limiter
+    app.state.task_dispatcher = resolved_task_dispatcher
 
     app.add_exception_handler(DomainError, handle_domain_error)
     app.add_exception_handler(StarletteHTTPException, handle_http_error)

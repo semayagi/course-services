@@ -31,6 +31,8 @@ docs/
 pylint.toml
 README.md
 *.pdf
+*.sh
+*.bat
 .vscode/
 .idea/
 .DS_Store

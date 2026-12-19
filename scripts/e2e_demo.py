@@ -37,9 +37,17 @@ def main() -> int:
     student = _auth(10, "student")
 
     with httpx.Client(base_url=BASE_URL, timeout=10.0) as client:
-        # 1. Health check (Postgres + Redis)
-        health = client.get("/service/")
-        assert health.status_code == 200, health.text
+        # 1. Health check (Postgres + Redis), with brief startup wait
+        health: httpx.Response | None = None
+        for _ in range(20):
+            try:
+                health = client.get("/service/")
+                if health.status_code == 200:
+                    break
+            except httpx.RequestError:
+                pass
+            time.sleep(0.5)
+        assert health is not None and health.status_code == 200, "Service did not become healthy"
         h_json = health.json()
         print("1. Health:", h_json)
         assert h_json["healthy"] is True

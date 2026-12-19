@@ -12,7 +12,7 @@ from alembic.config import Config
 from testcontainers.community.postgres import PostgresContainer  # type: ignore[import-untyped]
 from testcontainers.community.redis import RedisContainer  # type: ignore[import-untyped]
 
-from src.application.services import CourseService
+from src.application.course_service import CourseService
 from src.core.config import Settings
 from src.domain.errors import ConflictError
 from src.infrastructure.cache import RedisCacheAdapter, RedisRateLimiter

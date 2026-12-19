@@ -34,6 +34,8 @@ from src.infrastructure.tasks import (
 from src.web.app import create_app
 from tests.conftest import make_auth_headers
 
+pytestmark = pytest.mark.unit
+
 COURSE_DESC = (
     "Учебный курс по Redis, кэшированию Cache-Aside, ограничению частоты запросов "
     "и асинхронным фоновым очередям Celery."
@@ -429,3 +431,81 @@ async def test_celery_outbox_and_cleanup_tasks(
         lambda: cleanup_expired_records.apply(kwargs={"retention_hours": 24}).result
     )
     assert cleanup_res == {"removed_idempotency": 1, "removed_webhooks": 1}
+
+
+@pytest.mark.asyncio
+async def test_submission_dispatches_to_broker_when_configured(
+    settings: Settings,
+    db_engine: AsyncEngine,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """When a task dispatcher (broker) is configured, API enqueues work instead of inline check."""
+    dispatched: list[tuple[UUID, str, str, str]] = []
+
+    class RecordingDispatcher:
+        def enqueue_submission_check(
+            self,
+            *,
+            submission_id: UUID,
+            source_code: str,
+            language: str,
+            idempotency_key: str,
+        ) -> None:
+            dispatched.append((submission_id, source_code, language, idempotency_key))
+
+    broker_app = create_app(
+        settings,
+        checker=NoopChecker(),
+        session_factory=session_factory,
+        engine=db_engine,
+        task_dispatcher=RecordingDispatcher(),
+    )
+    admin = make_auth_headers(settings, user_id=0, role="admin")
+    teacher = make_auth_headers(settings, user_id=1, role="teacher")
+    student = make_auth_headers(settings, user_id=10, role="student")
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=broker_app), base_url="http://testserver"
+    ) as async_client:
+        course = (
+            await async_client.post(
+                "/api/v1/courses",
+                headers={**admin, "Idempotency-Key": str(uuid4())},
+                json={
+                    "title": "Брокерная отправка задач в Celery",
+                    "description": COURSE_DESC,
+                    "professor_id": 1,
+                    "status": "PUBLISHED",
+                },
+            )
+        ).json()
+        await async_client.post(
+            f"/api/v1/courses/{course['id']}/students/10",
+            headers={**admin, "Idempotency-Key": str(uuid4())},
+        )
+        assignment = (
+            await async_client.post(
+                f"/api/v1/courses/{course['id']}/assignments",
+                headers={**teacher, "Idempotency-Key": str(uuid4())},
+                json={
+                    "title": "Задание с очередью Celery",
+                    "description": "Проверка отправки фоновой задачи в брокер при сдаче решения.",
+                    "status": "PUBLISHED",
+                },
+            )
+        ).json()
+        sub_idem = str(uuid4())
+        sub = await async_client.post(
+            "/api/v1/submissions",
+            headers={**student, "Idempotency-Key": sub_idem},
+            json={
+                "assignment_id": assignment["id"],
+                "language": "python",
+                "source_code": "print('via broker')",
+            },
+        )
+        assert sub.status_code == 201
+        assert sub.json()["status"] == "PENDING"
+        assert len(dispatched) == 1
+        assert str(dispatched[0][0]) == sub.json()["id"]
+        assert dispatched[0][3] == sub_idem

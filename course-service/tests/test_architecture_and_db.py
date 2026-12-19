@@ -10,7 +10,8 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from src.application.services import CourseService, OutboxRelay
+from src.application.course_service import CourseService
+from src.application.outbox_relay import OutboxRelay
 from src.domain.errors import ConflictError
 from src.infrastructure.db.models import (
     Assignment,
@@ -27,6 +28,8 @@ from src.infrastructure.db.models import (
 from src.infrastructure.db.uow import SqlAlchemyUnitOfWork
 from src.web.auth import Actor
 from src.web.schemas import CourseCreate
+
+pytestmark = pytest.mark.unit
 
 COURSE_DESC = (
     "Курс по архитектуре backend-приложений, паттернам проектирования, ORM и миграциям баз данных."

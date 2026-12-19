@@ -20,6 +20,15 @@
 Из корня репозитория:
 
 ```bash
+cp -n .env.example .env
+./ci.sh   # тесты (-m unit, покрытие >= 75%), линтеры (isort, black, mypy, ruff, pylint), сборка образа
+./cd.sh   # поэтапный запуск: db+redis -> migrate -> course-service -> celery-worker+celery-beat
+```
+
+Или напрямую через `docker compose`:
+
+```bash
+cp -n .env.example .env
 docker compose up -d --build
 docker compose ps
 ```
@@ -28,9 +37,10 @@ docker compose ps
 - Healthcheck: `http://127.0.0.1:8000/service/` (`"database": "ok"`, `"cache": "redis_ok"`)
 - Swagger UI: `http://127.0.0.1:8000/docs`
 - OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+- E2E-сценарий: `cd course-service && uv run python ../scripts/e2e_demo.py`
 - Остановка: `docker compose down` (с очисткой томов: `docker compose down -v`)
 
-С хоста доступен **только** `course-service` на порту `8000`; `db` (`postgres:16-alpine`), `redis` (`redis:7-alpine`), `celery-worker` и `celery-beat` изолированы внутри общей bridge-сети `backend`.
+Все сервисы приложения (`migrate`, `course-service`, `celery-worker`, `celery-beat`) используют **один и тот же образ** `course-service/yagid:20261219` и **общий файл переменных окружения** `.env` (первые 4 строки — параметры PostgreSQL `POSTGRES_*`, с которыми совпадает `DATABASE_URL`), различаясь только `entrypoint`. В самих контейнерах приложения **нет bind-volume** (всё нужное копируется в `Dockerfile`, лишнее исключается через `.dockerignore`). С хоста доступен **только** `course-service` на порту `8000`; `db`, `redis`, `celery-worker` и `celery-beat` скрыты в общей bridge-сети `backend`.
 
 ### Вариант 2: Локальный запуск без Docker (SQLite + in-memory cache/Celery eager) — Лабораторная №1
 
@@ -172,7 +182,7 @@ uv run alembic upgrade head
 | `course_service.relay_outbox_events` | Публикация накопленных событий из `outbox_events` (Transactional Outbox) | Celery Beat каждые 30 с (`batch_size=50`) |
 | `course_service.cleanup_expired_records` | Очистка устаревших записей `idempotency_records` и `processed_webhooks` | Celery Beat каждые 3600 с (`IDEMPOTENCY_RETENTION_HOURS=24`) |
 
-Локально без Redis задачи проверяются в eager-режиме (`CELERY_TASK_ALWAYS_EAGER=true`, `broker=memory://`). В Docker Compose брокер и бэкенд работают через Redis (`redis://redis:6379/1` и `/2`) с `task_acks_late=True` и `task_reject_on_worker_lost=True`.
+Локально без Redis задачи проверяются в eager-режиме (`CELERY_TASK_ALWAYS_EAGER=true`, `broker=memory://`), а API выполняет проверку сдачи синхронно in-process. В Docker Compose брокер и бэкенд работают через Redis (`CELERY_BROKER_URL=redis://redis:6379/1`, `CELERY_RESULT_BACKEND=redis://redis:6379/2`, `CELERY_TASK_ALWAYS_EAGER=false`) — API автоматически отправляет задачу `process_submission_check` в брокер, откуда её забирает `celery-worker` с `task_acks_late=True` и `task_reject_on_worker_lost=True`.
 
 ---
 

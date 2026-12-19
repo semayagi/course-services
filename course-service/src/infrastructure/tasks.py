@@ -14,8 +14,9 @@ from uuid import UUID
 import redis
 from celery import Task
 from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
-from src.application.services import OutboxRelay
+from src.application.outbox_relay import OutboxRelay
 from src.core.config import Settings, get_settings
 from src.domain.errors import ExternalServiceError
 from src.domain.ports import CheckResult
@@ -157,6 +158,50 @@ def execute_submission_check_once(
     }
 
 
+async def _persist_submission_outcome_async(
+    settings: Settings,
+    submission_id: str,
+    *,
+    status: SubmissionStatus,
+    job_id: str | None = None,
+    result: dict[str, Any] | None = None,
+) -> None:
+    engine, session_factory = create_session_factory(settings)
+    try:
+        async with SqlAlchemyUnitOfWork(session_factory) as uow:
+            stored = await uow.submissions.get(UUID(submission_id))
+            if stored is not None and stored.status == SubmissionStatus.PENDING:
+                stored.status = status
+                if job_id is not None:
+                    stored.checker_job_id = job_id
+                if result is not None:
+                    stored.checker_result = result
+                await uow.commit()
+    except SQLAlchemyError as error:
+        logger.debug("Skipping DB update for submission %s: %s", submission_id, error)
+    finally:
+        await engine.dispose()
+
+
+def _persist_submission_outcome(
+    settings: Settings,
+    submission_id: str,
+    *,
+    status: SubmissionStatus,
+    job_id: str | None = None,
+    result: dict[str, Any] | None = None,
+) -> None:
+    asyncio.run(
+        _persist_submission_outcome_async(
+            settings,
+            submission_id,
+            status=status,
+            job_id=job_id,
+            result=result,
+        )
+    )
+
+
 @celery_app.task(  # type: ignore[untyped-decorator]
     bind=True,
     name="course_service.process_submission_check",
@@ -178,7 +223,7 @@ def process_submission_check(
         return _run_checker_sync(settings, submission_id=sub_id, source_code=code, language=lang)
 
     try:
-        return execute_submission_check_once(
+        outcome = execute_submission_check_once(
             submission_id=submission_id,
             source_code=source_code,
             language=language,
@@ -192,6 +237,12 @@ def process_submission_check(
             logger.error(
                 "Exhausted retries for submission %s after error: %s", submission_id, error
             )
+            _persist_submission_outcome(
+                settings,
+                submission_id,
+                status=SubmissionStatus.FAILED,
+                result={"error": "CHECKER_UNAVAILABLE"},
+            )
             return {
                 "status": SubmissionStatus.FAILED.value,
                 "submission_id": submission_id,
@@ -203,6 +254,35 @@ def process_submission_check(
             countdown=countdown,
             max_retries=settings.celery_max_retries,
         ) from error
+
+    if outcome.get("status") != "duplicate_skipped":
+        _persist_submission_outcome(
+            settings,
+            submission_id,
+            status=SubmissionStatus(outcome["status"]),
+            job_id=outcome.get("job_id"),
+            result=outcome.get("result"),
+        )
+    return outcome
+
+
+class CelerySubmissionDispatcher:
+    """Enqueues submission checks to Celery when an external broker is configured."""
+
+    def enqueue_submission_check(
+        self,
+        *,
+        submission_id: UUID,
+        source_code: str,
+        language: str,
+        idempotency_key: str,
+    ) -> None:
+        process_submission_check.delay(
+            str(submission_id),
+            source_code,
+            language,
+            idempotency_key,
+        )
 
 
 async def _relay_outbox_async(settings: Settings, batch_size: int) -> int:

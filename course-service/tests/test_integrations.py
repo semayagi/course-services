@@ -18,6 +18,8 @@ from src.infrastructure.checker import CircuitOpenError, HttpPlagiarismChecker
 from src.infrastructure.db.models import SubmissionStatus
 from tests.conftest import make_auth_headers, sign_webhook_payload
 
+pytestmark = pytest.mark.unit
+
 
 def build_unstable_external_app() -> FastAPI:
     """Mock unstable external service from Lab 6 specification."""
