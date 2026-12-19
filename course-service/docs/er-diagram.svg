@@ -130,22 +130,22 @@
   </g>
 
   <!-- Relationships -->
-  <!-- courses 1 -- N assignments -->
+  <!-- courses 1 - N assignments -->
   <line class="rel" x1="300" y1="165" x2="380" y2="165" marker-end="url(#arrow)"/>
   <text x="308" y="157" class="card">1</text>
   <text x="358" y="157" class="card">0..N</text>
 
-  <!-- courses 1 -- N course_enrollments -->
+  <!-- courses 1 - N course_enrollments -->
   <line class="rel" x1="165" y1="300" x2="165" y2="360" marker-end="url(#arrow)"/>
   <text x="173" y="316" class="card">1</text>
   <text x="173" y="352" class="card">0..N (N-M with students)</text>
 
-  <!-- assignments 1 -- N submissions -->
+  <!-- assignments 1 - N submissions -->
   <line class="rel" x1="665" y1="165" x2="750" y2="165" marker-end="url(#arrow)"/>
   <text x="673" y="157" class="card">1</text>
   <text x="725" y="157" class="card">0..N</text>
 
-  <!-- submissions 1 -- 0..1 reviews -->
+  <!-- submissions 1 - 0..1 reviews -->
   <line class="rel" x1="935" y1="340" x2="935" y2="395" marker-end="url(#arrow)"/>
   <text x="945" y="358" class="card">1</text>
   <text x="945" y="388" class="card">0..1 (UNIQUE submission_id)</text>
