@@ -36,6 +36,22 @@ class Settings(BaseSettings):
     webhook_clock_skew_seconds: int = Field(default=300, ge=1, le=3600)
     sql_echo: bool = False
 
+    # Lab 7: Redis caching (Cache-Aside), Rate Limiting, and Celery background tasks
+    redis_url: str | None = None
+    cache_enabled: bool = True
+    cache_course_ttl_seconds: int = Field(default=300, ge=1, le=86400)
+    cache_students_ttl_seconds: int = Field(default=120, ge=1, le=86400)
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = Field(default=60, ge=1, le=10000)
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    celery_broker_url: str = "memory://"
+    celery_result_backend: str = "cache+memory://"
+    celery_task_always_eager: bool = True
+    celery_max_retries: int = Field(default=3, ge=0, le=10)
+    celery_retry_backoff_seconds: int = Field(default=2, ge=1, le=300)
+    celery_task_dedup_ttl_seconds: int = Field(default=3600, ge=10, le=86400)
+    idempotency_retention_hours: int = Field(default=24, ge=1, le=720)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

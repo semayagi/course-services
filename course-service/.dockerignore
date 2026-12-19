@@ -1,0 +1,36 @@
+# Local environments and VCS
+.git/
+.gitignore
+.venv/
+venv/
+env/
+
+# Secrets and local SQLite databases
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+
+# Python caches and tool artifacts
+__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Non-runtime files
+tests/
+docs/
+pylint.toml
+README.md
+*.pdf
+.vscode/
+.idea/
+.DS_Store

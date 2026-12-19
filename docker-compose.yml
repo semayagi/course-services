@@ -1,0 +1,139 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: course-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-courses}
+      POSTGRES_USER: ${POSTGRES_USER:-course}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-course_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-course} -d ${POSTGRES_DB:-courses}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: course-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  migrate:
+    image: course-service/yagid:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-migrate
+    entrypoint: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-course}:${POSTGRES_PASSWORD:-course_dev_password}@db:5432/${POSTGRES_DB:-courses}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
+  course-service:
+    image: course-service/yagid:20261219
+    build:
+      context: ./course-service
+      dockerfile: Dockerfile
+    container_name: course-service
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-course}:${POSTGRES_PASSWORD:-course_dev_password}@db:5432/${POSTGRES_DB:-courses}
+      REDIS_URL: redis://redis:6379/0
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      CACHE_COURSE_TTL_SECONDS: ${CACHE_COURSE_TTL_SECONDS:-300}
+      CACHE_STUDENTS_TTL_SECONDS: ${CACHE_STUDENTS_TTL_SECONDS:-120}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_REQUESTS: ${RATE_LIMIT_REQUESTS:-60}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-60}
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      JWT_SECRET: ${JWT_SECRET:-compose-dev-jwt-secret-change-me}
+      JWT_ISSUER: ${JWT_ISSUER:-course-service}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-course-services}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-compose-dev-webhook-secret-change-me}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+
+  celery-worker:
+    image: course-service/yagid:20261219
+    container_name: course-celery-worker
+    restart: unless-stopped
+    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "worker", "--loglevel=info"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-course}:${POSTGRES_PASSWORD:-course_dev_password}@db:5432/${POSTGRES_DB:-courses}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      CELERY_TASK_ALWAYS_EAGER: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A src.infrastructure.celery_app:celery_app inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
+    networks:
+      - backend
+
+  celery-beat:
+    image: course-service/yagid:20261219
+    container_name: course-celery-beat
+    restart: unless-stopped
+    entrypoint: ["celery", "-A", "src.infrastructure.celery_app:celery_app", "beat", "--loglevel=info", "-s", "/tmp/celerybeat-schedule"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-course}:${POSTGRES_PASSWORD:-course_dev_password}@db:5432/${POSTGRES_DB:-courses}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      CELERY_TASK_ALWAYS_EAGER: "false"
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    networks:
+      - backend
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  backend:
+    driver: bridge

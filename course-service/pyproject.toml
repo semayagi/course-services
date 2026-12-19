@@ -13,6 +13,9 @@ dependencies = [
     "pyyaml==6.0.3",
     "sqlalchemy==2.0.54",
     "uvicorn==0.53.0",
+    "redis>=5.2.0",
+    "celery[redis]>=5.4.0",
+    "asyncpg>=0.30.0",
 ]
 
 [dependency-groups]
@@ -29,6 +32,7 @@ test = [
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
     "pytest-cov==7.1.0",
+    "testcontainers>=4.8.0",
 ]
 dev = [
     { include-group = "test" },
@@ -39,6 +43,9 @@ dev = [
 asyncio_mode = "auto"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = [
+    "integration: integration tests using real Docker containers via testcontainers",
+]
 
 [tool.ruff]
 line-length = 100

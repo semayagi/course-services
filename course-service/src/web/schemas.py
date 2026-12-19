@@ -1,7 +1,9 @@
 """Validated HTTP request and response models."""
 
+from __future__ import annotations
+
 from datetime import datetime
-from typing import Generic, TypeVar
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +19,7 @@ class ServiceInfo(BaseSchemaModel):
     healthy: bool = True
     database: str = "ok"
     checker: str = "not_configured"
+    cache: str = "memory"
 
 
 class CourseCreate(BaseModel):
@@ -41,6 +44,11 @@ class CourseRead(BaseSchemaModel):
     status: CourseStatus
     created_at: datetime
     updated_at: datetime
+
+
+class CourseStudentsRead(BaseSchemaModel):
+    course_id: UUID
+    student_ids: list[int]
 
 
 class AssignmentCreate(BaseModel):
@@ -97,7 +105,7 @@ class SubmissionRead(BaseSchemaModel):
     source_code: str
     status: SubmissionStatus
     checker_job_id: str | None
-    checker_result: dict | None
+    checker_result: dict[str, Any] | None
     created_at: datetime
     review: ReviewRead | None = None
 
@@ -113,10 +121,7 @@ class Pagination(BaseModel):
     total: int = Field(ge=0)
 
 
-T = TypeVar("T")
-
-
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     data: list[T]
     pagination: Pagination
 
@@ -134,4 +139,9 @@ class CheckerWebhook(BaseModel):
     submission_id: UUID
     status: SubmissionStatus
     job_id: str | None = Field(default=None, max_length=128)
-    result: dict | None = None
+    result: dict[str, Any] | None = None
+
+
+class WebhookAck(BaseModel):
+    accepted: bool
+    duplicate: bool

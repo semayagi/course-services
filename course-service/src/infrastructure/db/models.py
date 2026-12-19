@@ -2,27 +2,28 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    Boolean,
+    JSON,
     DateTime,
     Enum,
     ForeignKey,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.ext.asyncio import AsyncAttrs
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class CourseStatus(StrEnum):
@@ -46,8 +47,14 @@ class SubmissionStatus(StrEnum):
     FAILED = "FAILED"
 
 
-class Base(DeclarativeBase):
-    """Shared SQLAlchemy metadata for Alembic and the application."""
+class OutboxStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSED = "PROCESSED"
+    FAILED = "FAILED"
+
+
+class Base(AsyncAttrs, DeclarativeBase):
+    """Shared async-aware SQLAlchemy metadata for Alembic and the application."""
 
 
 class Course(Base):
@@ -63,14 +70,19 @@ class Course(Base):
         nullable=False,
         index=True,
     )
+    version_id: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
     assignments: Mapped[list[Assignment]] = relationship(
         back_populates="course", cascade="all, delete-orphan", passive_deletes=True
     )
     enrollments: Mapped[list[Enrollment]] = relationship(
         back_populates="course", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    __mapper_args__ = {"version_id_col": version_id}
 
 
 class Assignment(Base):
@@ -109,13 +121,18 @@ class Enrollment(Base):
 class Submission(Base):
     __tablename__ = "submissions"
     __table_args__ = (
-        UniqueConstraint("assignment_id", "student_id", "attempt_number", name="uq_submission_attempt"),
+        UniqueConstraint(
+            "assignment_id", "student_id", "attempt_number", name="uq_submission_attempt"
+        ),
         UniqueConstraint("student_id", "idempotency_key", name="uq_submission_idempotency"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     assignment_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("assignments.id", ondelete="CASCADE"), nullable=False, index=True
+        Uuid(as_uuid=True),
+        ForeignKey("assignments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     student_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -129,11 +146,14 @@ class Submission(Base):
         index=True,
     )
     checker_job_id: Mapped[str | None] = mapped_column(String(128))
-    checker_result: Mapped[dict | None] = mapped_column(JSON)
+    checker_result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     assignment: Mapped[Assignment] = relationship(back_populates="submissions")
     review: Mapped[Review | None] = relationship(
-        back_populates="submission", cascade="all, delete-orphan", passive_deletes=True, uselist=False
+        back_populates="submission",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        uselist=False,
     )
 
 
@@ -142,7 +162,10 @@ class Review(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     submission_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("submissions.id", ondelete="CASCADE"), unique=True, nullable=False
+        Uuid(as_uuid=True),
+        ForeignKey("submissions.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
     )
     reviewer_id: Mapped[int] = mapped_column(Integer, nullable=False)
     score: Mapped[float] = mapped_column(nullable=False)
@@ -168,3 +191,25 @@ class IdempotencyRecord(Base):
     resource_type: Mapped[str] = mapped_column(String(32), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class OutboxEvent(Base):
+    """Transactional Outbox table for reliable domain event publishing."""
+
+    __tablename__ = "outbox_events"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[OutboxStatus] = mapped_column(
+        Enum(OutboxStatus, native_enum=False, length=16),
+        default=OutboxStatus.PENDING,
+        nullable=False,
+        index=True,
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(512))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

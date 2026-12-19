@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  lint-and-unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: course-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Ruff lint
+        run: uv run ruff check ./src ./tests --config pyproject.toml
+
+      - name: Black format check
+        run: uv run black --check ./src ./tests
+
+      - name: isort check
+        run: uv run isort --check ./src ./tests
+
+      - name: Mypy strict typecheck
+        run: uv run mypy ./src --config-file pyproject.toml
+
+      - name: Radon complexity & maintainability
+        run: |
+          uv run radon cc src -s
+          uv run radon mi src -s
+
+      - name: Run unit & API tests with >= 75% coverage gate
+        run: uv run pytest -v -m "not integration" --cov=src --cov-report=term-missing --cov-fail-under=75
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit-tests
+    defaults:
+      run:
+        working-directory: course-service
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run testcontainers integration tests (PostgreSQL + Redis)
+        run: uv run pytest -v -m integration
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: lint-and-unit-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build multi-stage image
+        run: docker build -t course-service/yagid:20261219 ./course-service
+
+      - name: Verify non-root user and absence of secrets in image
+        run: |
+          uid=$(docker run --rm --entrypoint id course-service/yagid:20261219 -u)
+          echo "Container UID: $uid"
+          test "$uid" != "0"
+          docker run --rm --entrypoint sh course-service/yagid:20261219 -c "test ! -f /app/.env && test ! -d /app/tests"

@@ -1,7 +1,7 @@
 """Request ID context shared by the middleware and structured log formatter."""
 
-from contextvars import ContextVar
 import logging
+from contextvars import ContextVar
 
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 

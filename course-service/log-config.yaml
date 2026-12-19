@@ -1,0 +1,32 @@
+version: 1
+disable_existing_loggers: false
+
+filters:
+  request_id:
+    "()": src.web.request_context.RequestIdFilter
+
+formatters:
+  base:
+    format: "%(asctime)s | %(process)d | %(thread)s | %(levelname)s | %(request_id)s | %(name)s | %(funcName)s | %(message)s"
+    datefmt: "%Y-%m-%d %H:%M:%S"
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    formatter: base
+    filters: [request_id]
+    stream: ext://sys.stdout
+
+loggers:
+  src:
+    level: DEBUG
+    handlers: [console]
+    propagate: false
+  sqlalchemy.engine:
+    level: WARNING
+    handlers: [console]
+    propagate: false
+
+root:
+  level: INFO
+  handlers: [console]

@@ -26,6 +26,11 @@ class ForbiddenError(DomainError):
     status_code = 403
 
 
+class RateLimitExceededError(DomainError):
+    code = "RATE_LIMIT_EXCEEDED"
+    status_code = 429
+
+
 class ExternalServiceError(DomainError):
     code = "CHECKER_UNAVAILABLE"
     status_code = 503
